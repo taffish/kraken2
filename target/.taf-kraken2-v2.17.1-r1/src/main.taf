@@ -1,0 +1,2 @@
+<taf-app:container:ghcr.io/taffish/kraken2:2.17.1-r1>
+kraken2 ::*ARGV*:: </dev/null
