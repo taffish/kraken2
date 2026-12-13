@@ -1,2 +1,51 @@
-<taf-app:container:ghcr.io/taffish/kraken2:2.17.1-r1>
+<shell>
+# Optional storage only. No automatic setup or application arguments.
+taf_kraken2_fail() { printf >&2 'taf-kraken2: %s\n' "$1"; exit 64; }
+taf_kraken2_source=
+taf_kraken2_dest=/db:ro
+case "${TAFFISH_KRAKEN2_DB_AUTO_MOUNT-1}" in
+    0|1) ;;
+    *) taf_kraken2_fail 'TAFFISH_KRAKEN2_DB_AUTO_MOUNT must be 0 or 1' ;;
+esac
+if test "${TAFFISH_KRAKEN2_DB_INSTALL_PATH+x}" = x; then
+    test "${TAFFISH_KRAKEN2_DB_PATH+x}" != x || taf_kraken2_fail 'choose DB_INSTALL_PATH or DB_PATH, not both'
+    taf_kraken2_source=$TAFFISH_KRAKEN2_DB_INSTALL_PATH
+    test -n "$taf_kraken2_source" || taf_kraken2_fail 'empty DB_INSTALL_PATH'
+    taf_kraken2_dest=/db-install:rw
+elif test "${TAFFISH_KRAKEN2_DB_AUTO_MOUNT-1}" = 1; then
+    if test "${TAFFISH_KRAKEN2_DB_PATH+x}" = x; then
+        taf_kraken2_source=$TAFFISH_KRAKEN2_DB_PATH
+        test -n "$taf_kraken2_source" || taf_kraken2_fail 'empty DB_PATH'
+    else
+        for taf_kraken2_dir in "${HOME:+$HOME/.local/share/taffish/databases/kraken2/v1}" /usr/local/share/taffish/databases/kraken2/v1 /opt/taffish/databases/kraken2/v1; do
+            if test -e "$taf_kraken2_dir" || test -L "$taf_kraken2_dir"; then taf_kraken2_source=$taf_kraken2_dir; break; fi
+        done
+    fi
+fi
+if test -n "$taf_kraken2_source"; then
+    case "$taf_kraken2_source" in
+        *:*|*,*|*[[:cntrl:]]*) taf_kraken2_fail 'unsupported bind separator or control character' ;;
+        /*) ;;
+        *) taf_kraken2_fail 'use an absolute path for shared storage' ;;
+    esac
+    test -d "$taf_kraken2_source" || taf_kraken2_fail "missing or invalid directory: $taf_kraken2_source"
+    taf_kraken2_root=$(CDPATH= cd -P "$taf_kraken2_source" && printf '%s.' "$PWD") || taf_kraken2_fail 'cannot resolve storage path'
+    taf_kraken2_root=${taf_kraken2_root%.}
+    case "$taf_kraken2_root" in /|//*|*:*|*,*|*[[:cntrl:]]*) taf_kraken2_fail 'unsafe resolved storage path' ;; esac
+    if test "$taf_kraken2_dest" = /db-install:rw; then
+        while test "${taf_kraken2_source%/}" != "$taf_kraken2_source"; do taf_kraken2_source=${taf_kraken2_source%/}; done
+        test "$taf_kraken2_source" = "$taf_kraken2_root" && test -w "$taf_kraken2_root" && test -x "$taf_kraken2_root" || taf_kraken2_fail 'DB_INSTALL_PATH requires an existing writable physical directory (no links or dot components)'
+    else
+        command -v python3 >/dev/null 2>&1 || taf_kraken2_fail 'host Python 3 required for verification; set TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0 for manual binds'
+        python3 -I -B "::*LOADDIR*::/kraken2_storage.py" "$taf_kraken2_root" >&2 || taf_kraken2_fail 'invalid or unprepared storage; repair it or set TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0'
+    fi
+    taf_kraken2_check=$(CDPATH= cd -P "$taf_kraken2_source" && printf '%s.' "$PWD") || taf_kraken2_fail 'storage path disappeared during validation'
+    test "$taf_kraken2_check" = "$taf_kraken2_root." || taf_kraken2_fail 'storage path changed during validation'
+fi
+taf_kraken2_mount() {
+    if test -z "$taf_kraken2_source"; then printf -- '--env=TAFFISH_ENV=TAFFISH'
+    elif test "$1" = apptainer; then printf -- '--bind=%s:%s' "$taf_kraken2_root" "$taf_kraken2_dest"
+    else printf -- '--volume=%s:%s' "$taf_kraken2_root" "$taf_kraken2_dest"; fi
+}
+<taf-app:container:ghcr.io/taffish/kraken2:2.17.2-r1$@[docker: --user=$(id -u):$(id -g) "$(taf_kraken2_mount docker)"][podman: --userns=keep-id --user=$(id -u):$(id -g) "$(taf_kraken2_mount podman)"][apptainer: "$(taf_kraken2_mount apptainer)"]>
 kraken2 ::*ARGV*:: </dev/null

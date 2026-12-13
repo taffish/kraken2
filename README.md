@@ -1,297 +1,305 @@
-# taf-kraken2
+# kraken2
 
-TAFFISH wrapper for [Kraken 2](https://github.com/DerrickWood/kraken2), a
-taxonomic sequence classifier for metagenomic reads and other sequencing data.
+`taf-kraken2` runs [Kraken 2](https://github.com/DerrickWood/kraken2) with your
+local files and a database you supply. For a quick reference use
+`taf-kraken2 --help`. No database download, selection or update runs at startup.
 
-This app packages upstream Kraken 2 `2.17.1-r1` from the official
-`DerrickWood/kraken2` GitHub release. The software runtime is bundled; real
-Kraken 2 databases remain external project data.
+## What This App Packages
 
-## Package Identity
+- Name: `kraken2`, kind: `tool`, command: `taf-kraken2`, version: `2.17.2-r1`.
+- Image: `ghcr.io/taffish/kraken2:2.17.2-r1` for Linux amd64 and arm64.
+- TAFFISH packaging: Apache-2.0. Upstream: MIT. Data terms are separate.
+- Source: [release 2.17.2](https://github.com/DerrickWood/kraken2/releases/tag/2.17.2),
+  commit `8c190b1b668825935dbf6dee5f969227dc8269bb`, archive SHA-256
+  `84ff95cd6d8a4c9e93ab6bf1d9b3892099baaefb0277bcf2edc3eb4948566035`.
 
-- name: `kraken2`
-- command: `taf-kraken2`
-- version: `2.17.1-r1`
-- kind: `tool`
-- image: `ghcr.io/taffish/kraken2:2.17.1-r1`
-- upstream: Kraken 2 tag `v2.17.1`
-- runtime version: `Kraken version 2.17.1`
-- default upstream command: `kraken2`
-- default stdin: closed for `kraken2`; use explicit input files
-- native platforms: `linux/amd64`, `linux/arm64`
-- app license: Apache-2.0
-- upstream software license: MIT
+**Why does the program still say 2.17.1?** The release tag has no leading
+`v`, and its [VERSION file](https://github.com/DerrickWood/kraken2/blob/2.17.2/VERSION)
+still says `2.17.1`. The image builds the checksum-pinned release with the
+upstream installer, without changing version strings or algorithms. Use
+`taf-kraken2 --version` for the package revision, and record your database
+identity separately.
 
-## Upstream Choice
+## Scope
 
-This app uses the official upstream source archive:
+Use the classic file-oriented entry, the explicit tools or the newer
+`k2` interface. The optional TAFFISH storage helper manages versioned sets of
+three files. It does not build a catalog, choose a resource or set scientific
+options. There is no GUI, report server or background service in this wrapper.
 
-- <https://github.com/DerrickWood/kraken2/releases/tag/v2.17.1>
-- <https://github.com/DerrickWood/kraken2/archive/refs/tags/v2.17.1.tar.gz>
+## Container Contents
 
-The Dockerfile pins the source archive SHA-256 checksum:
-
-```text
-4dc64ead045b5ae9180731c260046aa37b6642244be085a9ba9b15db78ab442d
-```
-
-Kraken 2's release stream uses unusual version jumps: after `2.1.6`, upstream
-published `2.17.0` and `2.17.1`. The TAFFISH package follows the official
-latest tag rather than normalizing that tag back to `2.1.x`.
+- `kraken2`, `kraken2-inspect`, `kraken2-build`, the Python `k2` front end,
+  and their compiled helpers (including `merge` and `libtax.so`).
+- `kraken2-db` (TAFFISH), Python 3, Perl, Bash, gzip, bzip2, xz, wget,
+  rsync and the NCBI BLAST+ masking tools. The runtime is based on Debian 12;
+  the compiler stays in the build stage.
+- [Packaged command descriptions](docs/interface.cwl) cover selected uses.
+  They are not a workflow or an exhaustive list of upstream options.
 
 ## Installation
 
-Install from the public TAFFISH Hub index:
+Once this release appears in the public TAFFISH index, install the exact
+version and check the wrapper:
 
 ```sh
 taf update
-taf install kraken2
-```
-
-Install the exact release:
-
-```sh
-taf install kraken2 2.17.1-r1
-```
-
-For local testing before the app is published to the public index:
-
-```sh
-taf install --from .
-```
-
-## Database Boundary
-
-Production Kraken 2 databases are not bundled in this image. A Kraken 2
-database is versioned scientific data and can be very large, so it should live
-in a persistent host/project directory and be passed with `--db`.
-
-Kraken 2 expects a database directory containing at least:
-
-- `hash.k2d`
-- `opts.k2d`
-- `taxo.k2d`
-
-Database-building intermediates such as `taxonomy/`, `library/`, and
-`seqid2taxid.map` may also be present before `kraken2-build --clean`.
-
-Use a prebuilt compatible database:
-
-```sh
-taf-kraken2 \
-  --db "$PWD/kraken2-db" \
-  --threads 8 \
-  --report sample.report.tsv \
-  --output sample.kraken.tsv \
-  reads.fq.gz
-```
-
-Build a standard database in a persistent local directory:
-
-```sh
-mkdir -p kraken2-db
-taf-kraken2 kraken2-build --standard --threads 24 --db "$PWD/kraken2-db"
-taf-kraken2 kraken2-build --clean --db "$PWD/kraken2-db"
-```
-
-The standard build downloads NCBI taxonomy and reference libraries and may use
-roughly 100 GB of disk during creation. It needs network access and enough
-temporary storage. For reproducible projects, record the database source,
-download/build date, command line, Kraken 2 version, and checksums or database
-manifest.
-
-Build a small custom database from local FASTA:
-
-```sh
-mkdir -p custom-db
-taf-kraken2 kraken2-build --download-taxonomy --db "$PWD/custom-db"
-taf-kraken2 kraken2-build --add-to-library genome1.fna --db "$PWD/custom-db"
-taf-kraken2 kraken2-build --build --threads 8 --db "$PWD/custom-db"
-taf-kraken2 kraken2-build --clean --db "$PWD/custom-db"
-```
-
-The image includes `wget`, `rsync`, `gzip`, `bzip2`, `xz`, `tar`, common shell
-utilities, Python 3, Perl, and NCBI BLAST+ masking helpers so upstream database
-download/build commands can run in the same app environment. Network access is
-still controlled by the selected TAFFISH container backend and runtime policy.
-
-## Basic Usage
-
-Show TAFFISH wrapper help and version:
-
-```sh
-taf-kraken2 --help
+taf install kraken2 2.17.2-r1
 taf-kraken2 --version
-taf-kraken2 --compile
 ```
 
-Show upstream Kraken 2 help and version:
+## Usage
+
+With an existing local database and input file in the working directory:
 
 ```sh
+taf-kraken2 --db ./db --report report.tsv --output calls.tsv reads.fq
+taf-kraken2 kraken2-inspect --db ./db
 taf-kraken2 -- --help
-taf-kraken2 -- --version
-taf-kraken2 kraken2 --help
-taf-kraken2 kraken2 --version
-taf-kraken2 kraken2-build --version
-taf-kraken2 kraken2-inspect --version
-taf-kraken2 k2 --version
-```
-
-Classify reads:
-
-```sh
-taf-kraken2 \
-  --db "$PWD/kraken2-db" \
-  --threads 8 \
-  --report sample.report.tsv \
-  --output sample.kraken.tsv \
-  reads.fq.gz
-```
-
-Classify paired-end reads:
-
-```sh
-taf-kraken2 \
-  --db "$PWD/kraken2-db" \
-  --threads 16 \
-  --paired \
-  --report sample.report.tsv \
-  --output sample.kraken.tsv \
-  reads_R1.fq.gz reads_R2.fq.gz
-```
-
-Write classified and unclassified reads:
-
-```sh
-taf-kraken2 \
-  --db "$PWD/kraken2-db" \
-  --threads 8 \
-  --classified-out classified#.fq \
-  --unclassified-out unclassified#.fq \
-  --paired \
-  reads_R1.fq reads_R2.fq
-```
-
-Inspect a database:
-
-```sh
-taf-kraken2 kraken2-inspect --db "$PWD/kraken2-db" --skip-counts > db.inspect.tsv
-```
-
-Use the newer upstream `k2` interface:
-
-```sh
-taf-kraken2 k2 classify \
-  --db "$PWD/kraken2-db" \
-  --threads 8 \
-  --report sample.report.tsv \
-  --output sample.kraken.tsv \
-  reads.fq.gz
-```
-
-Starting with upstream `2.17.0`, `k2 classify` can classify across multiple
-NCBI-style databases by giving comma-separated database paths:
-
-```sh
-taf-kraken2 k2 classify \
-  --db "$PWD/db1,$PWD/db2" \
-  --threads 8 \
-  --output merged.kraken.tsv \
-  reads.fq.gz
+taf-kraken2 k2 --help
 ```
 
 ## Command Mode
 
-The default upstream command is `kraken2`. Normal classification options can be
-passed directly:
+An option first runs the classic `kraken2` entry. This entry closes stdin;
+use files. A leading executable such as `kraken2`, `k2` or `kraken2-db`
+selects command mode instead. Use `--` before the default tool's help or
+version flag. Preview the generated command with
+`taf-kraken2 --compile --db ./db reads.fq`.
 
-```sh
-taf-kraken2 --db "$PWD/kraken2-db" reads.fq.gz
+Use simple filenames. The default script can expand a literal dollar sign
+even inside a quoted argument. A missing file can then produce **zero rows
+and exit 0**. Rename such files if possible. For paths that need quoting, use
+the explicit executable and preserve the inner shell quotes, for example
+`taf-kraken2 kraken2 --db ./db "'my reads.fq'"`. Do not pass untrusted
+text as shell syntax. Avoid punctuation in paths used by upstream scripts.
+
+## Inputs
+
+| Input | Contract |
+| --- | --- |
+| `--db` | Compatible directory with `hash.k2d`, `opts.k2d` and `taxo.k2d`. Keep other upstream build files if needed. |
+| Files | Local FASTA or FASTQ; supply corresponding mates together for `--paired`. Keep paths accessible to the container. |
+| Recipe | Optional JSON for the storage helper only. Not required for an existing project directory. |
+
+## Output Notes
+
+Per-fragment calls normally go to stdout. `--output FILE` redirects them;
+`--report FILE` requests the separate taxon summary. Use fresh, distinct
+filenames. In the classic interface `--output -` suppresses calls and
+`--report -` can create a file literally named `-`. Neither is a reliable
+way to request stdout. Inspect stderr, file contents and expected record
+counts: a parent process can return success even if a child failed.
+
+## Resources, Databases, and Platform
+
+For a project directory use `--db ./db` directly. Set
+`TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0` if the machine also has a managed root
+you do not want to use. No host Python is needed for this path.
+
+### Pin one member
+
+Use `kraken2-db` when a trusted maintainer can pin a compatible **flat**
+three-file set. It does not follow moving aliases or unpack public archives.
+An archive URL cannot replace three individual file URLs. For archive-only
+collections, follow the provider's terms and instructions separately; use
+the resulting project directory directly. A file hash is neither a grant of
+rights nor proof of compatibility.
+
+A recipe has this shape. The sizes, hashes and reserved URLs below are
+placeholders. Replace all of them with independently verified values,
+including for local imports. Do not use credentials in URLs or notices.
+
+```json
+{
+  "schema": "taffish.kraken2.recipe.v1",
+  "id": "demo",
+  "version": "1",
+  "source": "Replace with the provider, release and compatible tool version",
+  "license": "Replace with the applicable data terms and attribution",
+  "files": [
+    {"name":"hash.k2d","size":101,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","url":"https://example.invalid/1/hash.k2d"},
+    {"name":"opts.k2d","size":102,"sha256":"1111111111111111111111111111111111111111111111111111111111111111","url":"https://example.invalid/1/opts.k2d"},
+    {"name":"taxo.k2d","size":103,"sha256":"2222222222222222222222222222222222222222222222222222222222222222","url":"https://example.invalid/1/taxo.k2d"}
+  ]
+}
 ```
 
-Because `command_mode = true`, a first non-option argument is treated as an
-executable inside the same container. Use that form for helper commands and
-runtime dependency probes. The explicit `taf-kraken2 kraken2 ...` form is also
-available; the shorter default form is preferred in shell loops and TAFFISH
-flows because it closes stdin intentionally.
+Use a permanent ID and version (each 1–64 ASCII letters, digits, dots,
+underscores or hyphens; start and end with a letter or digit; no `..`,
+`--` or reserved `all`). Supply positive byte counts, lowercase SHA-256 and
+direct HTTPS URLs without redirects, queries or fragments. Prepare one ID
+at a time. No complete family or remote database is selected by default.
+
+### Prepare once
+
+The installer should own a dedicated physical directory outside the working
+tree, with no symlink components, group write or world write. Use a filesystem
+with reliable file locks and atomic no-replace rename. For a personal library:
 
 ```sh
-taf-kraken2 kraken2 --db "$PWD/kraken2-db" reads.fq.gz
-taf-kraken2 kraken2-build --help
-taf-kraken2 kraken2-inspect --help
-taf-kraken2 k2 --help
-taf-kraken2 k2 classify --help
-taf-kraken2 k2mask -h
-taf-kraken2 segmasker -help
-taf-kraken2 blast_to_fasta -h
+root="$HOME/.local/share/taffish/databases/kraken2/v1"
+mkdir -p -m 755 "$root"
+unset TAFFISH_KRAKEN2_DB_PATH
+export TAFFISH_KRAKEN2_DB_INSTALL_PATH="$root"
+taf-kraken2 kraken2-db prepare --db-root /db-install --recipe plan.json \
+  --source-dir ./db --rights-reviewed --dry-run
 ```
 
-Use `--` for option-leading arguments intended for the default upstream
-command when they share names with TAFFISH wrapper options:
+A dry run displays the member, destination, payload size and reserve. It
+checks the recipe and existing library, not the source bytes. Remove
+`--dry-run` to install. For an explicitly authorized HTTPS transfer, replace
+`--source-dir ./db` with `--allow-download`. These are mutually exclusive.
+Acknowledge `--rights-reviewed` only after checking the data license.
+Unset the write setting when done:
 
 ```sh
-taf-kraken2 -- --help
-taf-kraken2 -- --version
+unset TAFFISH_KRAKEN2_DB_INSTALL_PATH
+taf-kraken2 kraken2-db list --db-root /db
+taf-kraken2 kraken2-db verify --db-root /db --id demo--1
 ```
 
-## Inputs And Outputs
+For site-wide reuse, have one trusted administrator prepare a dedicated
+root in the same way, with readable files and traversable parents for
+authorized readers. Set permissions on the root to limit access. Each
+`id--version` directory is 0755 and files are 0644. The root holds managed
+members and pending transactions only. A member includes `recipe.json`,
+`RESOURCE_LICENSE.txt`, `manifest.json` and a `READY` manifest checksum.
+The manifest records file identities, provenance, rights and sizes.
 
-`kraken2` classifies FASTA or FASTQ reads. It can auto-detect regular gzip and
-bzip2 input files, or you can pass `--gzip-compressed` or
-`--bzip2-compressed`. The `k2 classify` interface supports gzip, bzip2, and xz
-inputs through Python's standard libraries.
+Budget for the remaining bytes, metadata, a 16 MiB reserve, and any local
+sources you retain. Transfers are serial, with a 45 s socket timeout and
+up to three requests per file on transient failures. Rerun the identical
+recipe after interruption; HTTPS resumption requires exact range support.
+Incomplete `.pending.*` directories are not listed as usable. Promotion is
+atomic; a verified repeat is a no-op. A changed recipe needs a new version.
+There is no force overwrite. If damaged, preserve the evidence and have the
+owner isolate the affected directory outside the root with all users stopped.
 
-The default `kraken2` entry closes stdin intentionally because Kraken 2 is a
-file-oriented classifier and several no-file invocations keep stdin open when
-the container runtime supplies interactive stdin. Use explicit FASTA/FASTQ
-file paths instead of streaming reads into the default wrapper command.
+### Read-only reuse
 
-Default Kraken 2 output is a tab-delimited classification stream. The main
-columns are classification status (`C` or `U`), sequence id, taxon id,
-sequence length, and minimizer/LCA mapping details. `--report` writes the
-aggregate Kraken-style taxonomic report.
+Discovery looks for the first existing root in this order:
 
-## What Is Packaged
+1. `$HOME/.local/share/taffish/databases/kraken2/v1`
+2. `/usr/local/share/taffish/databases/kraken2/v1`
+3. `/opt/taffish/databases/kraken2/v1`
 
-The container installs:
+Set `TAFFISH_KRAKEN2_DB_PATH` to override discovery. Use an existing
+absolute host directory; do not use `/`, colons, commas or control characters.
+Read paths resolve to their physical location. Discovery uses **host Python
+3** to check the entire managed inventory, including all complete members'
+bytes, on each launch. Allow time for this I/O. An invalid, busy or empty
+root stops the command instead of trying the next root. With none present,
+normal project use needs no configuration.
 
-- upstream Kraken 2 `2.17.1` scripts and compiled binaries
-- `kraken2`, `kraken2-build`, `kraken2-inspect`, and `k2`
-- compiled helpers including `classify`, `build_db`, `estimate_capacity`,
-  `dump_table`, `lookup_accession_numbers`, `k2mask`, `blast_to_fasta`, and
-  `libtax.so`
-- Python 3 and Perl runtime support
-- `wget`, `rsync`, `gzip`, `bzip2`, `xz`, `tar`, `find`, `xargs`, `sed`,
-  `grep`, `awk`, and related shell utilities used by upstream scripts
-- NCBI BLAST+ masking helpers `segmasker` and `dustmasker`
-- a tiny offline lambda-virus fixture database under
-  `/opt/kraken2/test-fixtures/` for build and smoke validation only
+The wrapper mounts the verified root read-only at `/db`. It never inserts
+`--db`; specify the exact member yourself. Do not use the installation
+setting for normal use: `TAFFISH_KRAKEN2_DB_INSTALL_PATH` requests a writable
+`/db-install` even when discovery is off. Do not set both path variables.
+The helper uses cooperative locks. Only trust roots controlled by a reliable
+owner; coordinate upgrades outside active jobs. A check before launch is
+not a lock for the job's lifetime.
+
+## Backend Usage and Capability Matrix
+
+These commands assume the member `demo--1` was prepared. Replace the ID
+and ensure the host path is visible to the engine or VM.
+
+```sh
+TAFFISH_CONTAINER_BACKEND=docker taf-kraken2 --db /db/demo--1 reads.fq
+TAFFISH_CONTAINER_BACKEND=podman taf-kraken2 --db /db/demo--1 reads.fq
+TAFFISH_CONTAINER_BACKEND=apptainer taf-kraken2 --db /db/demo--1 reads.fq
+```
+
+| Capability | Docker | Podman | Apptainer | Conditions |
+| --- | --- | --- | --- | --- |
+| Local files and managed reads | User ID, volume | keep-id, volume | Caller, bind | Readable files and visible parents |
+| Explicit installation | Writable volume | Writable volume | Writable bind | Owner access, space and filesystem support |
+| Manual read-only mount | `--volume` | `--volume` | `--bind` | Site policy must allow the paths |
+
+For a manual fallback, unset both app path variables. With a trusted
+physical path such as `/srv/k2`, run **one** of the following. Adapt the
+per-run arguments to your site. Manual binds bypass host verification;
+`kraken2-db list` still checks the inventory inside the container.
+
+```sh
+TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0 TAFFISH_CONTAINER_BACKEND=docker \
+  TAFFISH_DOCKER_RUN_ARGS=--volume=/srv/k2:/user-db:ro \
+  taf-kraken2 kraken2-db list --db-root /user-db
+TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0 TAFFISH_CONTAINER_BACKEND=podman \
+  TAFFISH_PODMAN_RUN_ARGS=--volume=/srv/k2:/user-db:ro \
+  taf-kraken2 kraken2-db list --db-root /user-db
+TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0 TAFFISH_CONTAINER_BACKEND=apptainer \
+  TAFFISH_APPTAINER_RUN_ARGS=--bind=/srv/k2:/user-db:ro \
+  taf-kraken2 kraken2-db list --db-root /user-db
+```
 
 ## Boundaries
 
-This is a tool app, not a TAFFISH flow. It does not choose a Kraken 2 database,
-download a production database during normal classification, manage project
-provenance, run Bracken abundance estimation, run Krona visualization, or
-decide biological thresholds. Those choices belong to the calling workflow or
-project.
+The managed set is for single-database use. Additional files required by
+upstream multi-database operations, including mapping data, are not part of
+this format. Keep the original build directory and a backup. Upstream
+cleanup can leave a database usable on its own but break later merges.
+Do not run cleanup or builders on a shared read-only member.
 
-Database download/build commands such as `kraken2-build --standard`,
-`kraken2-build --download-taxonomy`, `kraken2-build --download-library`, and
-`k2 download-library` require network access and a persistent writable
-database directory. Offline classification requires a database that has already
-been prepared.
+Only the foreground CLI is in scope. Do not use the optional persistent
+daemon: separate launches need not share processes or temporary files.
+Upstream download commands are distinct from the storage helper and may
+need network access and large writable storage. No implicit database
+download is performed by the wrapper. Basic CLI availability does not
+certify every provider, data version, optional utility or network path.
 
-Protein database builds may require `segmasker` unless `--no-masking` is used.
-The image includes NCBI BLAST+ masking helpers, but users remain responsible
-for the licenses, provenance, and citations of any downloaded reference
-libraries or special 16S/GTDB/BLAST-derived databases.
+## Troubleshooting
 
-## Citation
+- If a storage check fails, check path priority, host Python, permissions
+  and all member checksums. Do not edit `READY`. Use discovery opt-out
+  for unrelated project work.
+- If output is unexpectedly empty, check paths, quoting, child diagnostics,
+  input count and matching file pairs. Work in a writable directory.
+- For failed transfers check certificate trust, available space, server
+  range support and the original pinned file. Never replace the expected
+  checksum with the digest of a failed download.
 
-For Kraken 2, cite:
+## Testing
 
-- Wood, Lu, and Langmead. 2019. Improved metagenomic analysis with Kraken 2.
-  Genome Biology. DOI: `10.1186/s13059-019-1891-0`.
+Offline container checks use small synthetic files and cover command
+availability, runtime identity, file I/O, inspection, compression, merging
+and local storage. The image build uses lightweight installation and load
+checks, not full datasets or architecture-specific numerical thresholds.
 
-Also cite any reference database, special database, or downstream abundance
-tool used with Kraken 2.
+Both native builds passed the declared offline container checks. Docker
+and Podman passed ordinary and read-only-root tests, including the actual
+wrapper on each architecture. On Linux amd64, Apptainer also passed with
+a locally converted read-only SIF. Wrapper checks covered help, version,
+command preview, quoted arguments, installation into a writable bind,
+verified read-only use, manual binds, denied writes and corrupt members.
+There is no backend exception for this scope.
+
+The local packaging builds reported 266,847,191 bytes (amd64) and
+293,016,518 bytes (arm64) in Docker image inspection. These are not
+download sizes. Most bytes are in the Debian runtime libraries, including
+Perl, Python and the BLAST+ dependencies. The upstream program directory
+is about 15 MiB on both platforms. The runtime includes the upstream
+masking helpers; it does not retain a compiler or a production database.
+
+Transfer tests used a controlled local HTTPS endpoint and synthetic bytes.
+They do not validate a provider, production database, site policy, the
+future published image or scientific results.
+
+## License and Citation
+
+TAFFISH packaging: [Apache-2.0](LICENSE). Kraken 2 retains its
+[MIT license](https://github.com/DerrickWood/kraken2/blob/2.17.2/LICENSE)
+and third-party notices. See `/opt/kraken2/share/licenses/kraken2` and
+`/usr/share/doc` in the image.
+
+Database licenses, redistribution terms and required acknowledgements vary
+by provider and release. For example, see the
+[Kraken index licensing notes](https://benlangmead.github.io/aws-indexes/licensing).
+Review the terms of the exact data before download, internal sharing or
+redistribution. Neither this package nor the helper grants data rights.
+No external data are redistributed here.
+
+Cite Wood, Lu and Langmead (2019), *Improved metagenomic analysis with
+Kraken 2*, [doi:10.1186/s13059-019-1891-0](https://doi.org/10.1186/s13059-019-1891-0),
+as well as the data sources you used.

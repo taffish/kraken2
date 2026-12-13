@@ -1,0 +1,6 @@
+**
+!docker/
+!docker/Dockerfile
+!docker/smoke.py
+!src/
+!src/kraken2_storage.py

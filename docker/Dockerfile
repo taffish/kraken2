@@ -1,157 +1,67 @@
-FROM gcc:12-bookworm AS builder
+# Match both native runner architectures. A pinned index is not a mirror:
+# if absent, check registry/TLS, platform manifests and retention first.
+FROM gcc:12-bookworm@sha256:f5f15b28d5621396c6b42f7266a61edb60669d19c801b72cc8e0cc2dc0b7dfa8 AS builder
 
-ARG KRAKEN2_VERSION=2.17.1
-ARG KRAKEN2_SOURCE_SHA256=4dc64ead045b5ae9180731c260046aa37b6642244be085a9ba9b15db78ab442d
-
+ARG KRAKEN2_VERSION=2.17.2
+ARG KRAKEN2_SOURCE_SHA256=84ff95cd6d8a4c9e93ab6bf1d9b3892099baaefb0277bcf2edc3eb4948566035
 WORKDIR /tmp/build
 
-RUN set -eux; \
-    curl --http1.1 -fSL --retry 5 --retry-delay 5 --retry-all-errors \
-      "https://github.com/DerrickWood/kraken2/archive/refs/tags/v${KRAKEN2_VERSION}.tar.gz" \
+# This tag has no leading v. Its upstream VERSION file still reads 2.17.1.
+# Verify the archive, not just the banner. For a mismatch, check the release,
+# commit 8c190b1b668825935dbf6dee5f969227dc8269bb and transfer integrity.
+# Only restore the same verified bytes. Review new inputs, notices and both
+# native builds before changing pins; never accept a new hash on retry.
+RUN set -eu; \
+    curl --http1.1 -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+      --connect-timeout 30 --max-time 300 \
+      "https://codeload.github.com/DerrickWood/kraken2/tar.gz/refs/tags/$KRAKEN2_VERSION" \
       -o kraken2.tar.gz; \
-    echo "${KRAKEN2_SOURCE_SHA256}  kraken2.tar.gz" | sha256sum -c -; \
+    printf '%s  kraken2.tar.gz\n' "$KRAKEN2_SOURCE_SHA256" | sha256sum -c -; \
     mkdir source; \
     tar -xzf kraken2.tar.gz -C source --strip-components=1; \
-    test "$(cat source/VERSION)" = "${KRAKEN2_VERSION}"; \
-    install -d /opt/kraken2/bin; \
-    source/install_kraken2.sh /opt/kraken2/bin; \
-    install -d /opt/kraken2/share/doc/kraken2 /opt/kraken2/share/licenses/kraken2; \
+    install -d -m 0755 /opt/kraken2/bin /opt/kraken2/share/doc/kraken2 /opt/kraken2/share/licenses/kraken2; \
+    MAKEFLAGS=-j2 source/install_kraken2.sh /opt/kraken2/bin; \
+    install -m 0644 source/LICENSE source/src/kseq.h source/src/kvec.h source/src/hyperloglogplus.h /opt/kraken2/share/licenses/kraken2/; \
     cp -a source/README.md source/CHANGELOG.md source/docs /opt/kraken2/share/doc/kraken2/; \
-    cp -a source/data/README.md /opt/kraken2/share/doc/kraken2/data-README.md; \
-    cp -a source/LICENSE /opt/kraken2/share/licenses/kraken2/LICENSE; \
-    install -d /opt/kraken2/test-fixtures/taxonomy; \
-    cp -a source/data/names.dmp source/data/nodes.dmp /opt/kraken2/test-fixtures/taxonomy/; \
-    cp -a source/data/Lambda.fa /opt/kraken2/test-fixtures/lambda-reference.fa; \
-    printf '>lambda_read\n' > /opt/kraken2/test-fixtures/lambda-read.fa; \
-    sed -n '2p' source/data/Lambda.fa | cut -c 1-180 >> /opt/kraken2/test-fixtures/lambda-read.fa; \
-    PATH="/opt/kraken2/bin:${PATH}" kraken2 --version 2>&1 | grep -Fx "Kraken version ${KRAKEN2_VERSION}" >/dev/null; \
-    PATH="/opt/kraken2/bin:${PATH}" kraken2-build --version 2>&1 | grep -Fx "Kraken version ${KRAKEN2_VERSION}" >/dev/null; \
-    PATH="/opt/kraken2/bin:${PATH}" kraken2-inspect --version 2>&1 | grep -Fx "Kraken version ${KRAKEN2_VERSION}" >/dev/null; \
-    grep -F "SCRIPT_VERSION" /opt/kraken2/bin/k2 >/dev/null; \
-    grep -F "${KRAKEN2_VERSION}" /opt/kraken2/bin/k2 >/dev/null
+    printf 'tag=%s\nsha256=%s\n' "$KRAKEN2_VERSION" "$KRAKEN2_SOURCE_SHA256" > /opt/kraken2/share/source.txt; \
+    test -x /opt/kraken2/bin/merge
 
-RUN set -eux; \
-    export PATH="/opt/kraken2/bin:${PATH}"; \
-    db=/opt/kraken2/test-fixtures/tiny-db; \
-    install -d "${db}/taxonomy"; \
-    cp /opt/kraken2/test-fixtures/taxonomy/names.dmp /opt/kraken2/test-fixtures/taxonomy/nodes.dmp "${db}/taxonomy/"; \
-    kraken2-build --db "${db}" --add-to-library /opt/kraken2/test-fixtures/lambda-reference.fa --no-masking; \
-    kraken2-build --db "${db}" --build --threads 1 --kmer-len 21 --minimizer-len 15 --minimizer-spaces 0; \
-    kraken2-build --db "${db}" --clean; \
-    test -s "${db}/hash.k2d"; \
-    test -s "${db}/opts.k2d"; \
-    test -s "${db}/taxo.k2d"; \
-    kraken2 --db "${db}" --report /tmp/kraken2-tiny.report --output /tmp/kraken2-tiny.out /opt/kraken2/test-fixtures/lambda-read.fa; \
-    grep -F "Escherichia virus Lambda" /tmp/kraken2-tiny.report >/dev/null; \
-    grep -F "$(printf 'C\tlambda_read\t10710\t')" /tmp/kraken2-tiny.out >/dev/null; \
-    kraken2-inspect --db "${db}" > /tmp/kraken2-tiny.inspect; \
-    grep -F "Escherichia virus Lambda" /tmp/kraken2-tiny.inspect >/dev/null; \
-    rm -f /tmp/kraken2-tiny.report /tmp/kraken2-tiny.out /tmp/kraken2-tiny.inspect
-
-FROM debian:12-slim
-
+FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 LABEL maintainer="taffish@163.com"
+ENV KRAKEN2_HOME=/opt/kraken2/bin \
+    PATH=/opt/kraken2/bin:/usr/local/bin:/usr/bin:/bin \
+    TAFFISH_ENV=TAFFISH \
+    TAFFISH_NAME=kraken2
 
-ENV DEBIAN_FRONTEND=noninteractive
-ENV KRAKEN2_HOME=/opt/kraken2/bin
-ENV PATH=/opt/kraken2/bin:/usr/local/bin:/usr/bin:/bin
+# APT is live, not pinned by the base digest. Check signed Bookworm
+# metadata, package availability and dependencies on each architecture;
+# dpkg output records the result, not a reproducible input lock.
+RUN set -eu; \
+    apt-get -o Acquire::Retries=5 update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+      bash bzip2 ca-certificates coreutils findutils gawk grep gzip libgomp1 \
+      ncbi-blast+ perl procps python3 rsync sed tar wget xz-utils zlib1g; \
+    rm -rf /var/lib/apt/lists/*; \
+    install -d -m 0755 /opt/kraken2 /usr/local/bin
 
-RUN set -eux; \
-    for attempt in 1 2 3 4 5; do \
-      if apt-get -o Acquire::Retries=5 update && \
-        apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-          bash \
-          bzip2 \
-          ca-certificates \
-          coreutils \
-          findutils \
-          gawk \
-          grep \
-          gzip \
-          libgomp1 \
-          ncbi-blast+ \
-          perl \
-          procps \
-          python3 \
-          rsync \
-          sed \
-          tar \
-          wget \
-          xz-utils \
-          zlib1g; then \
-        break; \
-      fi; \
-      if [ "$attempt" = 5 ]; then exit 1; fi; \
-      rm -rf /var/lib/apt/lists/*; \
-      sleep 5; \
-    done; \
-    rm -rf /var/lib/apt/lists/*
+COPY --from=builder /opt/kraken2/ /opt/kraken2/
+RUN set -eu; \
+    for tool in k2 kraken2 kraken2-build kraken2-inspect merge; do command -v "$tool"; done; \
+    kraken2 --version; \
+    k2 --version; \
+    python3 -B -c 'import bz2, ctypes, gzip, lzma, ssl; ctypes.CDLL("/opt/kraken2/bin/libtax.so")'
 
-COPY --from=builder /opt/kraken2 /opt/kraken2
+WORKDIR /tmp
 
-RUN set -eux; \
-    command -v kraken2; \
-    command -v kraken2-build; \
-    command -v kraken2-inspect; \
-    command -v k2; \
-    command -v classify; \
-    command -v build_db; \
-    command -v estimate_capacity; \
-    command -v dump_table; \
-    command -v lookup_accession_numbers; \
-    command -v k2mask; \
-    command -v blast_to_fasta; \
-    command -v python3; \
-    command -v perl; \
-    command -v bash; \
-    command -v wget; \
-    command -v rsync; \
-    command -v gzip; \
-    command -v bzip2; \
-    command -v xz; \
-    command -v tar; \
-    command -v find; \
-    command -v xargs; \
-    command -v sed; \
-    command -v grep; \
-    command -v awk; \
-    command -v segmasker; \
-    command -v dustmasker; \
-    kraken2 --version 2>&1 | grep -Fx "Kraken version 2.17.1" >/dev/null; \
-    kraken2-build --version 2>&1 | grep -Fx "Kraken version 2.17.1" >/dev/null; \
-    kraken2-inspect --version 2>&1 | grep -Fx "Kraken version 2.17.1" >/dev/null; \
-    k2 --version 2>&1 | grep -Fx "2.17.1" >/dev/null; \
-    python3 -c "import bz2, gzip, lzma, ctypes, pathlib; root = pathlib.Path('/opt/kraken2/bin'); ctypes.CDLL(str(root / 'libtax.so')); print('python deps ok')"
-
-RUN set -eux; \
-    tmp=/tmp/kraken2-runtime-check; \
-    rm -rf "${tmp}"; \
-    mkdir -p "${tmp}"; \
-    kraken2 \
-      --db /opt/kraken2/test-fixtures/tiny-db \
-      --report "${tmp}/report.tsv" \
-      --output "${tmp}/output.tsv" \
-      /opt/kraken2/test-fixtures/lambda-read.fa \
-      >"${tmp}/stdout.log" 2>"${tmp}/run.log"; \
-    test -s "${tmp}/report.tsv"; \
-    test -s "${tmp}/output.tsv"; \
-    grep -F "Escherichia virus Lambda" "${tmp}/report.tsv" >/dev/null; \
-    grep -F "$(printf 'C\tlambda_read\t10710\t')" "${tmp}/output.tsv" >/dev/null; \
-    kraken2-inspect \
-      --db /opt/kraken2/test-fixtures/tiny-db \
-      > "${tmp}/inspect.tsv" 2>"${tmp}/inspect.log"; \
-    grep -F "Escherichia virus Lambda" "${tmp}/inspect.tsv" >/dev/null; \
-    k2 classify \
-      --db /opt/kraken2/test-fixtures/tiny-db \
-      --output "${tmp}/k2-output.tsv" \
-      --report "${tmp}/k2-report.tsv" \
-      /opt/kraken2/test-fixtures/lambda-read.fa \
-      >"${tmp}/k2-stdout.log" 2>"${tmp}/k2-run.log"; \
-    grep -F "$(printf 'C\tlambda_read\t10710\t')" "${tmp}/k2-output.tsv" >/dev/null; \
-    grep -F "Escherichia virus Lambda" "${tmp}/k2-report.tsv" >/dev/null; \
-    rm -rf "${tmp}"
-
-WORKDIR /root
-
-ENV TAFFISH_ENV=TAFFISH
-ENV TAFFISH_NAME=kraken2
+# Only an explicit user-approved kraken2-db prepare may fetch recipe assets.
+# Keep IDs, URLs, sizes, SHA-256 values and rights together. On drift retain
+# failed stages for inspection; restore matching bytes or review a new recipe.
+# No external database, cache or network-dependent test belongs in this layer.
+FROM runtime
+COPY src/kraken2_storage.py /usr/local/bin/kraken2-db
+COPY docker/smoke.py /opt/kraken2/smoke.py
+RUN set -eu; \
+    chmod 0755 /usr/local/bin/kraken2-db; \
+    chmod 0644 /opt/kraken2/smoke.py; \
+    kraken2-db --version; \
+    python3 -IB -c 'from pathlib import Path; p=Path("/opt/kraken2/smoke.py"); compile(p.read_bytes(), str(p), "exec")'
