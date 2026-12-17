@@ -442,7 +442,7 @@ def main(argv):
         description='Prepare or check pinned flat files. No implicit downloads or overwrites.',
         epilog='Use an existing absolute physical root. Retry the same recipe to resume. '
                'Quarantine damaged or obsolete entries manually only after stopping other users.')
-    parser.add_argument('--version', action='version', version='kraken2-db 2.17.2-r1')
+    parser.add_argument('--version', action='version', version='kraken2-db 2.17.2-r2')
     sub = parser.add_subparsers(dest='command', required=True)
     install = sub.add_parser('prepare', allow_abbrev=False, help='prepare one fixed recipe')
     install.add_argument('--recipe', type=Path, required=True, help='JSON schema ' + RECIPE)

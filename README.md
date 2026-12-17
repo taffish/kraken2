@@ -6,8 +6,8 @@ local files and a database you supply. For a quick reference use
 
 ## What This App Packages
 
-- Name: `kraken2`, kind: `tool`, command: `taf-kraken2`, version: `2.17.2-r1`.
-- Image: `ghcr.io/taffish/kraken2:2.17.2-r1` for Linux amd64 and arm64.
+- Name: `kraken2`, kind: `tool`, command: `taf-kraken2`, version: `2.17.2-r2`.
+- Image: `ghcr.io/taffish/kraken2:2.17.2-r2` for Linux amd64 and arm64.
 - TAFFISH packaging: Apache-2.0. Upstream: MIT. Data terms are separate.
 - Source: [release 2.17.2](https://github.com/DerrickWood/kraken2/releases/tag/2.17.2),
   commit `8c190b1b668825935dbf6dee5f969227dc8269bb`, archive SHA-256
@@ -19,6 +19,12 @@ still says `2.17.1`. The image builds the checksum-pinned release with the
 upstream installer, without changing version strings or algorithms. Use
 `taf-kraken2 --version` for the package revision, and record your database
 identity separately.
+
+**What changed in r2?** This documentation update expands the bundled
+help-v1 forms and examples. The launcher selects the r2 image. The storage
+helper reports the r2 version, and the smoke check verifies that version.
+The upstream source, Dockerfile, runtime requirements, command behavior
+and storage format are unchanged.
 
 ## Scope
 
@@ -34,8 +40,10 @@ options. There is no GUI, report server or background service in this wrapper.
 - `kraken2-db` (TAFFISH), Python 3, Perl, Bash, gzip, bzip2, xz, wget,
   rsync and the NCBI BLAST+ masking tools. The runtime is based on Debian 12;
   the compiler stays in the build stage.
-- [Packaged command descriptions](docs/interface.cwl) cover selected uses.
-  They are not a workflow or an exhaustive list of upstream options.
+- [Command reference](docs/interface.cwl) covers foreground analysis, local
+  projects, inspection, storage and wrapper controls. Each task includes
+  an example and explains where to find the result. Advanced options remain
+  in the corresponding program's help.
 
 ## Installation
 
@@ -44,7 +52,7 @@ version and check the wrapper:
 
 ```sh
 taf update
-taf install kraken2 2.17.2-r1
+taf install kraken2 2.17.2-r2
 taf-kraken2 --version
 ```
 
@@ -58,6 +66,69 @@ taf-kraken2 kraken2-inspect --db ./db
 taf-kraken2 -- --help
 taf-kraken2 k2 --help
 ```
+
+For a finite, uncompressed stream, use one of these explicit commands.
+Replace `reads.fq` with your input. Close the stream at the end.
+
+```sh
+taf-kraken2 kraken2 --db ./db /dev/stdin < reads.fq
+taf-kraken2 k2 classify --db ./db < reads.fq
+```
+
+### Work with local projects
+
+Start with a fresh writable project directory, separate from managed
+storage. It must already contain the matching taxonomy under `taxonomy/`
+(`names.dmp` and `nodes.dmp`). Use a local FASTA with compatible identifiers
+and the corresponding accession maps if needed. The two routes below use
+separate projects. Choose one route for a project.
+
+```sh
+taf-kraken2 kraken2-build --db alpha --add-to-library mock.fa
+taf-kraken2 kraken2-build --build --db alpha --threads 1
+taf-kraken2 kraken2-inspect --db alpha
+
+taf-kraken2 k2 add-to-library --db beta --file mock.fa
+taf-kraken2 k2 build --db beta --threads 1
+taf-kraken2 k2 inspect --db beta
+```
+
+Check `library/added` after adding the file. A repeated path can be skipped
+by `k2` or copied again by the classic tool. After building, check all three
+index files and read back a known input. The classic builder prints stage
+progress on stdout and diagnostics on stderr. Failed builds may leave files.
+Keep the full directories for later merges.
+
+### Combine two results
+
+Use two compatible, complete projects with matching taxonomy and their
+original `seqid2taxid.map` files. Separate their paths with one comma and
+no spaces. To read the same file against both, run
+
+```sh
+taf-kraken2 k2 classify --db alpha,beta --output joint.tsv probe.fa
+```
+
+If you already have default call tables for exactly the same fragments
+in the same order, supply them in database order. Keep the originals and
+write to a fresh destination.
+
+```sh
+taf-kraken2 k2 merge-classifications --db alpha,beta --output combined.tsv alpha.tsv beta.tsv
+```
+
+Compare each output identifier and row count with the original input.
+Neither operation accepts two summary reports in place of the calls.
+Allow space for temporary files. A managed three-file set lacks the
+mapping and taxonomy files required here.
+
+**Cleanup deletes files without confirmation.** Use only a disposable copy
+after verifying an independent backup. Both `kraken2-build --clean` and
+`k2 clean` delete library and taxonomy files and the sequence mapping. The latter
+also clears files under `data` and deletes `prelim_map.txt` if present.
+Empty directories and `estimated_capacity` can remain. Check the entire
+copy for links before cleanup. Recheck the three retained files
+against the original before single-index use. Never clean shared storage.
 
 ## Command Mode
 
@@ -84,12 +155,18 @@ text as shell syntax. Avoid punctuation in paths used by upstream scripts.
 
 ## Output Notes
 
-Per-fragment calls normally go to stdout. `--output FILE` redirects them;
+Per-fragment calls normally go to stdout. `--output FILE` redirects them.
 `--report FILE` requests the separate taxon summary. Use fresh, distinct
 filenames. In the classic interface `--output -` suppresses calls and
 `--report -` can create a file literally named `-`. Neither is a reliable
 way to request stdout. Inspect stderr, file contents and expected record
 counts: a parent process can return success even if a child failed.
+
+The default call columns give status (`C` or `U`), identifier, taxon ID,
+length in bases and the support string. A pair contributes one row with two
+lengths. The default sample report gives the percentage of all fragments
+in the clade, clade count, direct count, rank code, taxon ID and name.
+Inspection describes index contents and counts minimizers instead.
 
 ## Resources, Databases, and Platform
 
@@ -275,8 +352,8 @@ command preview, quoted arguments, installation into a writable bind,
 verified read-only use, manual binds, denied writes and corrupt members.
 There is no backend exception for this scope.
 
-The local packaging builds reported 266,847,191 bytes (amd64) and
-293,016,518 bytes (arm64) in Docker image inspection. These are not
+The local packaging builds reported 266,847,183 bytes (amd64) and
+293,016,522 bytes (arm64) in Docker image inspection. These are not
 download sizes. Most bytes are in the Debian runtime libraries, including
 Perl, Python and the BLAST+ dependencies. The upstream program directory
 is about 15 MiB on both platforms. The runtime includes the upstream

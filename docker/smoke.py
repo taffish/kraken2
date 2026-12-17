@@ -75,7 +75,7 @@ def identity():
         check(out.splitlines() == ["Kraken version 2.17.1",
                                    "Copyright 2013-2023, Derrick Wood (dwood@cs.jhu.edu)"], (out, err))
     check(run("k2", "--version")[0].strip() == "2.17.1", "upstream VERSION")
-    check(run("kraken2-db", "--version")[0].strip() == "kraken2-db 2.17.2-r1", "resource version")
+    check(run("kraken2-db", "--version")[0].strip() == "kraken2-db 2.17.2-r2", "resource version")
     check("merged_tax.k2d" in run("merge", "-h")[1], "merge binary")
     ctypes.CDLL(str(PREFIX / "bin/libtax.so"))
 

@@ -1,4 +1,4 @@
-taf-kraken2 2.17.2-r1
+taf-kraken2 2.17.2-r2
 Classify local FASTA/FASTQ files using a compatible Kraken 2 database.
 
 Quick start:
@@ -6,6 +6,16 @@ Quick start:
   taf-kraken2 kraken2 --db ./db --paired r1.fq r2.fq
   taf-kraken2 kraken2-inspect --db ./db
   taf-kraken2 k2 classify --db ./db reads.fq
+  taf-kraken2 kraken2 --db ./db /dev/stdin < reads.fq
+  taf-kraken2 k2 classify --db ./db < reads.fq
+
+Local project files (writable copy with matching taxonomy already in place)
+  taf-kraken2 kraken2-build --db alpha --add-to-library mock.fa
+  taf-kraken2 kraken2-build --build --db alpha --threads 1
+  taf-kraken2 kraken2-inspect --db alpha
+  Use k2 add-to-library and k2 build for the alternative front end.
+  Keep the full project and its maps for k2 merge-classifications.
+  Cleanup deletes library files and maps without confirmation.
 
 Inputs and results:
   Supply an existing database directory with hash.k2d, opts.k2d and taxo.k2d.
