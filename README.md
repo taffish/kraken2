@@ -1,180 +1,34 @@
-# kraken2
+# Kraken 2
 
-`taf-kraken2` runs [Kraken 2](https://github.com/DerrickWood/kraken2) with your
-local files and a database you supply. For a quick reference use
-`taf-kraken2 --help`. No database download, selection or update runs at startup.
+Kraken 2 provides taxonomic classifications and summary reports for sequencing reads.
 
-## What This App Packages
+> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
 
-- Name: `kraken2`, kind: `tool`, command: `taf-kraken2`, version: `2.17.2-r2`.
-- Image: `ghcr.io/taffish/kraken2:2.17.2-r2` for Linux amd64 and arm64.
-- TAFFISH packaging: Apache-2.0. Upstream: MIT. Data terms are separate.
-- Source: [release 2.17.2](https://github.com/DerrickWood/kraken2/releases/tag/2.17.2),
-  commit `8c190b1b668825935dbf6dee5f969227dc8269bb`, archive SHA-256
-  `84ff95cd6d8a4c9e93ab6bf1d9b3892099baaefb0277bcf2edc3eb4948566035`.
+**TAFFISH Tool** · `kraken2` · `2.17.2-r2` · [Upstream](https://github.com/DerrickWood/kraken2) · [TAFFISH Hub](https://taffish.github.io/en/apps/kraken2/2.17.2-r2/)
 
-**Why does the program still say 2.17.1?** The release tag has no leading
-`v`, and its [VERSION file](https://github.com/DerrickWood/kraken2/blob/2.17.2/VERSION)
-still says `2.17.1`. The image builds the checksum-pinned release with the
-upstream installer, without changing version strings or algorithms. Use
-`taf-kraken2 --version` for the package revision, and record your database
-identity separately.
-
-**What changed in r2?** This documentation update expands the bundled
-help-v1 forms and examples. The launcher selects the r2 image. The storage
-helper reports the r2 version, and the smoke check verifies that version.
-The upstream source, Dockerfile, runtime requirements, command behavior
-and storage format are unchanged.
-
-## Scope
-
-Use the classic file-oriented entry, the explicit tools or the newer
-`k2` interface. The optional TAFFISH storage helper manages versioned sets of
-three files. It does not build a catalog, choose a resource or set scientific
-options. There is no GUI, report server or background service in this wrapper.
-
-## Container Contents
-
-- `kraken2`, `kraken2-inspect`, `kraken2-build`, the Python `k2` front end,
-  and their compiled helpers (including `merge` and `libtax.so`).
-- `kraken2-db` (TAFFISH), Python 3, Perl, Bash, gzip, bzip2, xz, wget,
-  rsync and the NCBI BLAST+ masking tools. The runtime is based on Debian 12;
-  the compiler stays in the build stage.
-- [Command reference](docs/interface.cwl) covers foreground analysis, local
-  projects, inspection, storage and wrapper controls. Each task includes
-  an example and explains where to find the result. Advanced options remain
-  in the corresponding program's help.
+**[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
 ## Installation
 
-Once this release appears in the public TAFFISH index, install the exact
-version and check the wrapper:
+New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
+
+Container platforms: `linux/amd64`, `linux/arm64`.
 
 ```sh
 taf update
 taf install kraken2 2.17.2-r2
-taf-kraken2 --version
 ```
 
-## Usage
+## Data and Databases
 
-With an existing local database and input file in the working directory:
-
-```sh
-taf-kraken2 --db ./db --report report.tsv --output calls.tsv reads.fq
-taf-kraken2 kraken2-inspect --db ./db
-taf-kraken2 -- --help
-taf-kraken2 k2 --help
-```
-
-For a finite, uncompressed stream, use one of these explicit commands.
-Replace `reads.fq` with your input. Close the stream at the end.
-
-```sh
-taf-kraken2 kraken2 --db ./db /dev/stdin < reads.fq
-taf-kraken2 k2 classify --db ./db < reads.fq
-```
-
-### Work with local projects
-
-Start with a fresh writable project directory, separate from managed
-storage. It must already contain the matching taxonomy under `taxonomy/`
-(`names.dmp` and `nodes.dmp`). Use a local FASTA with compatible identifiers
-and the corresponding accession maps if needed. The two routes below use
-separate projects. Choose one route for a project.
-
-```sh
-taf-kraken2 kraken2-build --db alpha --add-to-library mock.fa
-taf-kraken2 kraken2-build --build --db alpha --threads 1
-taf-kraken2 kraken2-inspect --db alpha
-
-taf-kraken2 k2 add-to-library --db beta --file mock.fa
-taf-kraken2 k2 build --db beta --threads 1
-taf-kraken2 k2 inspect --db beta
-```
-
-Check `library/added` after adding the file. A repeated path can be skipped
-by `k2` or copied again by the classic tool. After building, check all three
-index files and read back a known input. The classic builder prints stage
-progress on stdout and diagnostics on stderr. Failed builds may leave files.
-Keep the full directories for later merges.
-
-### Combine two results
-
-Use two compatible, complete projects with matching taxonomy and their
-original `seqid2taxid.map` files. Separate their paths with one comma and
-no spaces. To read the same file against both, run
-
-```sh
-taf-kraken2 k2 classify --db alpha,beta --output joint.tsv probe.fa
-```
-
-If you already have default call tables for exactly the same fragments
-in the same order, supply them in database order. Keep the originals and
-write to a fresh destination.
-
-```sh
-taf-kraken2 k2 merge-classifications --db alpha,beta --output combined.tsv alpha.tsv beta.tsv
-```
-
-Compare each output identifier and row count with the original input.
-Neither operation accepts two summary reports in place of the calls.
-Allow space for temporary files. A managed three-file set lacks the
-mapping and taxonomy files required here.
-
-**Cleanup deletes files without confirmation.** Use only a disposable copy
-after verifying an independent backup. Both `kraken2-build --clean` and
-`k2 clean` delete library and taxonomy files and the sequence mapping. The latter
-also clears files under `data` and deletes `prelim_map.txt` if present.
-Empty directories and `estimated_capacity` can remain. Check the entire
-copy for links before cleanup. Recheck the three retained files
-against the original before single-index use. Never clean shared storage.
-
-## Command Mode
-
-An option first runs the classic `kraken2` entry. This entry closes stdin;
-use files. A leading executable such as `kraken2`, `k2` or `kraken2-db`
-selects command mode instead. Use `--` before the default tool's help or
-version flag. Preview the generated command with
-`taf-kraken2 --compile --db ./db reads.fq`.
-
-Use simple filenames. The default script can expand a literal dollar sign
-even inside a quoted argument. A missing file can then produce **zero rows
-and exit 0**. Rename such files if possible. For paths that need quoting, use
-the explicit executable and preserve the inner shell quotes, for example
-`taf-kraken2 kraken2 --db ./db "'my reads.fq'"`. Do not pass untrusted
-text as shell syntax. Avoid punctuation in paths used by upstream scripts.
-
-## Inputs
-
-| Input | Contract |
-| --- | --- |
-| `--db` | Compatible directory with `hash.k2d`, `opts.k2d` and `taxo.k2d`. Keep other upstream build files if needed. |
-| Files | Local FASTA or FASTQ; supply corresponding mates together for `--paired`. Keep paths accessible to the container. |
-| Recipe | Optional JSON for the storage helper only. Not required for an existing project directory. |
-
-## Output Notes
-
-Per-fragment calls normally go to stdout. `--output FILE` redirects them.
-`--report FILE` requests the separate taxon summary. Use fresh, distinct
-filenames. In the classic interface `--output -` suppresses calls and
-`--report -` can create a file literally named `-`. Neither is a reliable
-way to request stdout. Inspect stderr, file contents and expected record
-counts: a parent process can return success even if a child failed.
-
-The default call columns give status (`C` or `U`), identifier, taxon ID,
-length in bases and the support string. A pair contributes one row with two
-lengths. The default sample report gives the percentage of all fragments
-in the clade, clade count, direct count, rank code, taxon ID and name.
-Inspection describes index contents and counts minimizers instead.
-
-## Resources, Databases, and Platform
+<details>
+<summary>Resources, Databases, and Platform</summary>
 
 For a project directory use `--db ./db` directly. Set
 `TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0` if the machine also has a managed root
 you do not want to use. No host Python is needed for this path.
 
-### Pin one member
+#### Pin one member
 
 Use `kraken2-db` when a trusted maintainer can pin a compatible **flat**
 three-file set. It does not follow moving aliases or unpack public archives.
@@ -208,7 +62,7 @@ underscores or hyphens; start and end with a letter or digit; no `..`,
 direct HTTPS URLs without redirects, queries or fragments. Prepare one ID
 at a time. No complete family or remote database is selected by default.
 
-### Prepare once
+#### Prepare once
 
 The installer should own a dedicated physical directory outside the working
 tree, with no symlink components, group write or world write. Use a filesystem
@@ -253,7 +107,7 @@ atomic; a verified repeat is a no-op. A changed recipe needs a new version.
 There is no force overwrite. If damaged, preserve the evidence and have the
 owner isolate the affected directory outside the root with all users stopped.
 
-### Read-only reuse
+#### Read-only reuse
 
 Discovery looks for the first existing root in this order:
 
@@ -277,7 +131,108 @@ The helper uses cooperative locks. Only trust roots controlled by a reliable
 owner; coordinate upgrades outside active jobs. A check before launch is
 not a lock for the job's lifetime.
 
-## Backend Usage and Capability Matrix
+</details>
+
+## Quick Start
+
+Check the available commands in the bundled `k2` interface.
+
+```sh
+taf-kraken2-v2.17.2-r2 k2 --help
+```
+
+Read the native usage text in the terminal. The launcher has a separate help page.
+
+## Usage
+
+With an existing local database and input file in the working directory:
+
+```sh
+taf-kraken2 --db ./db --report report.tsv --output calls.tsv reads.fq
+taf-kraken2 kraken2-inspect --db ./db
+taf-kraken2 -- --help
+taf-kraken2 k2 --help
+```
+
+For a finite, uncompressed stream, use one of these explicit commands.
+Replace `reads.fq` with your input. Close the stream at the end.
+
+```sh
+taf-kraken2 kraken2 --db ./db /dev/stdin < reads.fq
+taf-kraken2 k2 classify --db ./db < reads.fq
+```
+
+#### Work with local projects
+
+Start with a fresh writable project directory, separate from managed
+storage. It must already contain the matching taxonomy under `taxonomy/`
+(`names.dmp` and `nodes.dmp`). Use a local FASTA with compatible identifiers
+and the corresponding accession maps if needed. The two routes below use
+separate projects. Choose one route for a project.
+
+```sh
+taf-kraken2 kraken2-build --db alpha --add-to-library mock.fa
+taf-kraken2 kraken2-build --build --db alpha --threads 1
+taf-kraken2 kraken2-inspect --db alpha
+
+taf-kraken2 k2 add-to-library --db beta --file mock.fa
+taf-kraken2 k2 build --db beta --threads 1
+taf-kraken2 k2 inspect --db beta
+```
+
+Check `library/added` after adding the file. A repeated path can be skipped
+by `k2` or copied again by the classic tool. After building, check all three
+index files and read back a known input. The classic builder prints stage
+progress on stdout and diagnostics on stderr. Failed builds may leave files.
+Keep the full directories for later merges.
+
+#### Combine two results
+
+Use two compatible, complete projects with matching taxonomy and their
+original `seqid2taxid.map` files. Separate their paths with one comma and
+no spaces. To read the same file against both, run
+
+```sh
+taf-kraken2 k2 classify --db alpha,beta --output joint.tsv probe.fa
+```
+
+If you already have default call tables for exactly the same fragments
+in the same order, supply them in database order. Keep the originals and
+write to a fresh destination.
+
+```sh
+taf-kraken2 k2 merge-classifications --db alpha,beta --output combined.tsv alpha.tsv beta.tsv
+```
+
+Compare each output identifier and row count with the original input.
+Neither operation accepts two summary reports in place of the calls.
+Allow space for temporary files. A managed three-file set lacks the
+mapping and taxonomy files required here.
+
+**Cleanup deletes files without confirmation.** Use only a disposable copy
+after verifying an independent backup. Both `kraken2-build --clean` and
+`k2 clean` delete library and taxonomy files and the sequence mapping. The latter
+also clears files under `data` and deletes `prelim_map.txt` if present.
+Empty directories and `estimated_capacity` can remain. Check the entire
+copy for links before cleanup. Recheck the three retained files
+against the original before single-index use. Never clean shared storage.
+
+### Command Mode
+
+An option first runs the classic `kraken2` entry. This entry closes stdin;
+use files. A leading executable such as `kraken2`, `k2` or `kraken2-db`
+selects command mode instead. Use `--` before the default tool's help or
+version flag. Preview the generated command with
+`taf-kraken2 --compile --db ./db reads.fq`.
+
+Use simple filenames. The default script can expand a literal dollar sign
+even inside a quoted argument. A missing file can then produce **zero rows
+and exit 0**. Rename such files if possible. For paths that need quoting, use
+the explicit executable and preserve the inner shell quotes, for example
+`taf-kraken2 kraken2 --db ./db "'my reads.fq'"`. Do not pass untrusted
+text as shell syntax. Avoid punctuation in paths used by upstream scripts.
+
+### Backend Usage and Capability Matrix
 
 These commands assume the member `demo--1` was prepared. Replace the ID
 and ensure the host path is visible to the engine or VM.
@@ -311,7 +266,118 @@ TAFFISH_KRAKEN2_DB_AUTO_MOUNT=0 TAFFISH_CONTAINER_BACKEND=apptainer \
   taf-kraken2 kraken2-db list --db-root /user-db
 ```
 
-## Boundaries
+### TAFFISH help
+
+```sh
+taf-kraken2-v2.17.2-r2 --help
+```
+
+See [this release on TAFFISH Hub](https://taffish.github.io/en/apps/kraken2/2.17.2-r2/) for the original help and, where available, structured guides, parameters and command previews.
+
+## Inputs and Outputs
+
+### Inputs
+
+| Input | Contract |
+| --- | --- |
+| `--db` | Compatible directory with `hash.k2d`, `opts.k2d` and `taxo.k2d`. Keep other upstream build files if needed. |
+| Files | Local FASTA or FASTQ; supply corresponding mates together for `--paired`. Keep paths accessible to the container. |
+| Recipe | Optional JSON for the storage helper only. Not required for an existing project directory. |
+
+### Output Notes
+
+Per-fragment calls normally go to stdout. `--output FILE` redirects them.
+`--report FILE` requests the separate taxon summary. Use fresh, distinct
+filenames. In the classic interface `--output -` suppresses calls and
+`--report -` can create a file literally named `-`. Neither is a reliable
+way to request stdout. Inspect stderr, file contents and expected record
+counts: a parent process can return success even if a child failed.
+
+The default call columns give status (`C` or `U`), identifier, taxon ID,
+length in bases and the support string. A pair contributes one row with two
+lengths. The default sample report gives the percentage of all fragments
+in the clade, clade count, direct count, rank code, taxon ID and name.
+Inspection describes index contents and counts minimizers instead.
+
+## Technical Details
+
+Release: [v2.17.2-r2](https://github.com/taffish/kraken2/tree/v2.17.2-r2) · [Package manifest](https://github.com/taffish/kraken2/blob/71e2fef9e8b3885bd0e748c4caf0c3bb9827310a/taffish.toml) · Image: `ghcr.io/taffish/kraken2:2.17.2-r2`
+
+<details>
+<summary>Package overview</summary>
+
+`taf-kraken2` runs [Kraken 2](https://github.com/DerrickWood/kraken2) with your
+local files and a database you supply. For a quick reference use
+`taf-kraken2 --help`. No database download, selection or update runs at startup.
+
+</details>
+
+<details>
+<summary>What This App Packages</summary>
+
+- Name: `kraken2`, kind: `tool`, command: `taf-kraken2`, version: `2.17.2-r2`.
+- Image: `ghcr.io/taffish/kraken2:2.17.2-r2` for Linux amd64 and arm64.
+- TAFFISH packaging: Apache-2.0. Upstream: MIT. Data terms are separate.
+- Source: [release 2.17.2](https://github.com/DerrickWood/kraken2/releases/tag/2.17.2),
+  commit `8c190b1b668825935dbf6dee5f969227dc8269bb`, archive SHA-256
+  `84ff95cd6d8a4c9e93ab6bf1d9b3892099baaefb0277bcf2edc3eb4948566035`.
+
+**Why does the program still say 2.17.1?** The release tag has no leading
+`v`, and its [VERSION file](https://github.com/DerrickWood/kraken2/blob/2.17.2/VERSION)
+still says `2.17.1`. The image builds the checksum-pinned release with the
+upstream installer, without changing version strings or algorithms. Use
+`taf-kraken2 --version` for the package revision, and record your database
+identity separately.
+
+**What changed in r2?** This documentation update expands the bundled
+help-v1 forms and examples. The launcher selects the r2 image. The storage
+helper reports the r2 version, and the smoke check verifies that version.
+The upstream source, Dockerfile, runtime requirements, command behavior
+and storage format are unchanged.
+
+</details>
+
+<details>
+<summary>Scope</summary>
+
+Use the classic file-oriented entry, the explicit tools or the newer
+`k2` interface. The optional TAFFISH storage helper manages versioned sets of
+three files. It does not build a catalog, choose a resource or set scientific
+options. There is no GUI, report server or background service in this wrapper.
+
+</details>
+
+<details>
+<summary>Container Contents</summary>
+
+- `kraken2`, `kraken2-inspect`, `kraken2-build`, the Python `k2` front end,
+  and their compiled helpers (including `merge` and `libtax.so`).
+- `kraken2-db` (TAFFISH), Python 3, Perl, Bash, gzip, bzip2, xz, wget,
+  rsync and the NCBI BLAST+ masking tools. The runtime is based on Debian 12;
+  the compiler stays in the build stage.
+- [Command reference](docs/interface.cwl) covers foreground analysis, local
+  projects, inspection, storage and wrapper controls. Each task includes
+  an example and explains where to find the result. Advanced options remain
+  in the corresponding program's help.
+
+</details>
+
+<details>
+<summary>Installation notes and alternatives</summary>
+
+Install the exact
+version and check the wrapper:
+
+```sh
+taf update
+taf install kraken2 2.17.2-r2
+taf-kraken2 --version
+```
+
+</details>
+
+<details>
+<summary>Boundaries</summary>
 
 The managed set is for single-database use. Additional files required by
 upstream multi-database operations, including mapping data, are not part of
@@ -326,18 +392,10 @@ need network access and large writable storage. No implicit database
 download is performed by the wrapper. Basic CLI availability does not
 certify every provider, data version, optional utility or network path.
 
-## Troubleshooting
+</details>
 
-- If a storage check fails, check path priority, host Python, permissions
-  and all member checksums. Do not edit `READY`. Use discovery opt-out
-  for unrelated project work.
-- If output is unexpectedly empty, check paths, quoting, child diagnostics,
-  input count and matching file pairs. Work in a writable directory.
-- For failed transfers check certificate trust, available space, server
-  range support and the original pinned file. Never replace the expected
-  checksum with the digest of a failed download.
-
-## Testing
+<details>
+<summary>Testing</summary>
 
 Offline container checks use small synthetic files and cover command
 availability, runtime identity, file I/O, inspection, compression, merging
@@ -361,9 +419,26 @@ masking helpers; it does not retain a compiler or a production database.
 
 Transfer tests used a controlled local HTTPS endpoint and synthetic bytes.
 They do not validate a provider, production database, site policy, the
-future published image or scientific results.
+published image or scientific results.
+
+</details>
+
+## Troubleshooting
+
+- If a storage check fails, check path priority, host Python, permissions
+  and all member checksums. Do not edit `READY`. Use discovery opt-out
+  for unrelated project work.
+- If output is unexpectedly empty, check paths, quoting, child diagnostics,
+  input count and matching file pairs. Work in a writable directory.
+- For failed transfers check certificate trust, available space, server
+  range support and the original pinned file. Never replace the expected
+  checksum with the digest of a failed download.
 
 ## License and Citation
+
+TAFFISH packaging: `Apache-2.0`.
+
+Upstream license information: MIT.
 
 TAFFISH packaging: [Apache-2.0](LICENSE). Kraken 2 retains its
 [MIT license](https://github.com/DerrickWood/kraken2/blob/2.17.2/LICENSE)
@@ -380,3 +455,7 @@ No external data are redistributed here.
 Cite Wood, Lu and Langmead (2019), *Improved metagenomic analysis with
 Kraken 2*, [doi:10.1186/s13059-019-1891-0](https://doi.org/10.1186/s13059-019-1891-0),
 as well as the data sources you used.
+
+### Citing TAFFISH
+
+Han K et al. [TAFFISH: shell-native command-level reproducibility for bioinformatics](https://doi.org/10.1093/bioinformatics/btag825). *Bioinformatics*. 2026;42(12):btag825.
