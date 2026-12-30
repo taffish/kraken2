@@ -8,6 +8,15 @@ Kraken 2 provides taxonomic classifications and summary reports for sequencing r
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
+## What's Included
+
+Kraken 2 release 2.17.2 still reports 2.17.1. Name a program after the launcher.
+
+- **Classification** — Only the implicit default closes standard input. Explicit `kraken2` and the newer `k2` interface can read streams.
+- **Databases** — `kraken2-build` and `kraken2-inspect` are the classic utilities. `kraken2-db` manages separate database files from local sources or explicit downloads.
+
+Upstream download commands can access the network. Database cleanup deletes library files and maps without confirmation. Use foreground commands only.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
