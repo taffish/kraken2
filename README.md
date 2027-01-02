@@ -8,7 +8,7 @@ Kraken 2 is developed by the [Kraken 2 project](https://github.com/DerrickWood/k
 
 **TAFFISH Tool** · `kraken2` · `2.17.2-r2`
 
-📖 **Usage guide** — Explore commands and parameters on [TAFFISH Hub](https://taffish.github.io/en/apps/kraken2/2.17.2-r2/).\
+📖 **Usage guide** — See how to install and use this version on [TAFFISH Hub](https://taffish.github.io/en/apps/kraken2/2.17.2-r2/).\
 📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/kraken2) and [GHCR](https://github.com/taffish/kraken2/pkgs/container/kraken2).
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
